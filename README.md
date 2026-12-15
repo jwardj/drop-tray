@@ -78,11 +78,11 @@ In PowerShell:
 
 ```powershell
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ? CommandLine -like '*\Drop\server.js*' | % { Stop-Process -Id $_.ProcessId }
-tailscale serve reset
+tailscale serve --https=443 off
 Remove-Item "$([Environment]::GetFolderPath('Startup'))\Drop.lnk", "$env:LOCALAPPDATA\Drop" -Recurse
 ```
 
-`tailscale serve reset` clears every Serve setting on that PC, so skip it if you share anything else that way. Your files stay in `Downloads\Drop`.
+Your files stay in `Downloads\Drop`.
 
 ## License
 
