@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang=en>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<meta name=theme-color content="#f3f4f7" media="(prefers-color-scheme: light)">
+<meta name=theme-color content="#15163a" media="(prefers-color-scheme: dark)">
+<meta name=apple-mobile-web-app-capable content=yes>
+<meta name=apple-mobile-web-app-title content=Drop>
+<link rel=manifest href=/manifest.json>
+<link rel=apple-touch-icon href=/icon-192.png>
+<link rel=icon href=/icon-192.png>
+<link rel=preconnect href=https://fonts.googleapis.com>
+<link rel=preconnect href=https://fonts.gstatic.com crossorigin>
+<link rel=stylesheet href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Courier+Prime&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer onload="drawQR()"
+  integrity="sha512-ZDSPMa/JM1D+7kdg2x3BsruQ6T/JpJo3jWDWkCZsP+5yVyp1KfESqLI+7RqB5k24F7p2cV7i2YHh/890y6P6Sw=="
+  crossorigin=anonymous referrerpolicy=no-referrer></script>
+<title>Drop</title>
+<style>
+  /* Carbon copy: what you drop on one device appears, like a carbon, on the others.
+     Paper and indigo carbon ink; the tray is the one bold block; slips are torn-off paper. */
+  :root {
+    --paper: #f3f4f7; --sheet: #fff; --ink: #1c1d3b; --muted: #636682; --line: #dcdee9;
+    --carbon: #2b2d93; --carbon-deep: #1d1f6e; --mark: #ffe46b; --focus: #2b2d93;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #15163a; --sheet: #1f2152; --ink: #e9eaff; --muted: #a2a4cc; --line: #303373;
+      --carbon: #3c40c6; --carbon-deep: #2a2d9a; --mark: rgb(255 228 107 / .3); --focus: #ffe46b;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.45 'Bricolage Grotesque', system-ui, sans-serif; }
+  button, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  .app { max-width: 1060px; margin: 0 auto; padding: 20px 16px 56px; display: grid; gap: 28px; }
+  @media (min-width: 860px) {
+    .app { grid-template-columns: 360px 1fr; gap: 40px; padding: 36px 28px 64px; align-items: start; }
+    .side { position: sticky; top: 36px; }
+  }
+
+  .top { display: flex; align-items: center; gap: 8px; }
+  h1 { margin: 0 auto 0 0; font-size: 2.25rem; font-weight: 800; letter-spacing: -.035em; line-height: 1; color: var(--carbon); }
+  @media (prefers-color-scheme: dark) { h1 { color: var(--ink); } }
+  .lede { margin: 10px 0 18px; color: var(--muted); max-width: 32ch; }
+  .ghost { background: none; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font-size: .875rem; cursor: pointer; }
+  .ghost:hover { border-color: var(--muted); }
+
+  /* your devices: filled dot = online */
+  .devices { list-style: none; margin: 0 0 20px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .devices li { display: flex; align-items: center; gap: 6px; padding: 4px 11px 4px 8px; border-radius: 999px; background: var(--sheet); border: 1px solid var(--line); font-size: .875rem; }
+  .devices svg { width: 16px; height: 16px; flex: none; }
+  .devices li::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--carbon); }
+  .devices li.off { color: var(--muted); }
+  .devices li.off::after { background: none; box-shadow: inset 0 0 0 1.5px var(--muted); }
+  .devices small { color: var(--muted); }
+
+  /* the tray: a mail slot everything falls through */
+  .tray { position: relative; display: block; padding: 46px 22px 24px; border-radius: 18px; background: var(--carbon); color: #fff; cursor: pointer; transition: transform .15s, box-shadow .15s; }
+  .tray::before { content: ''; position: absolute; top: 18px; left: 22px; right: 22px; height: 9px; border-radius: 9px; background: var(--carbon-deep); box-shadow: inset 0 2px 3px rgb(0 0 0 / .35); }
+  .tray:hover { box-shadow: 0 0 0 4px color-mix(in srgb, var(--carbon) 25%, transparent); }
+  .tray b { display: block; font-size: 1.375rem; font-weight: 700; letter-spacing: -.01em; }
+  .tray span { opacity: .78; font-size: .9375rem; }
+  @media (pointer: fine) { .tray .coarse { display: none; } }
+  @media (pointer: coarse) { .tray .fine { display: none; } }
+  body.dragging .tray { transform: scale(1.025); box-shadow: 0 0 0 4px var(--mark); }
+  body.dragging::after { content: 'Let go to send'; position: fixed; inset: 0; display: grid; place-items: center; font-size: 2rem; font-weight: 800; color: var(--carbon); background: color-mix(in srgb, var(--paper) 82%, transparent); pointer-events: none; }
+  @media (prefers-color-scheme: dark) { body.dragging::after { color: var(--ink); } }
+
+  .where { margin: 8px 2px 0; font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; }
+  .row { display: flex; gap: 8px; margin-top: 16px; }
+  .note { flex: 1; min-height: 46px; max-height: 10rem; resize: none; field-sizing: content; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--sheet); }
+  .solid { border: 0; border-radius: 10px; padding: 0 18px; background: var(--carbon); color: #fff; font-weight: 600; cursor: pointer; }
+  .paste { margin-top: 10px; width: 100%; padding: 11px; }
+
+  .status { min-height: 1.5em; margin-top: 12px; font-size: .875rem; color: var(--muted); }
+  .status i { display: block; height: 3px; margin-top: 6px; border-radius: 3px; background: linear-gradient(var(--carbon), var(--carbon)) no-repeat 0 0 / var(--p, 0%) 100%, var(--line); }
+
+  /* slips: torn-off paper, newest first */
+  .feed { display: grid; gap: 14px; align-content: start; }
+  .slip { background: var(--sheet); padding: 20px 18px 12px; border-radius: 0 0 4px 4px;
+    -webkit-mask: radial-gradient(circle at 7px 0, transparent 3.5px, #000 4px) 0 0 / 14px 100% repeat-x;
+            mask: radial-gradient(circle at 7px 0, transparent 3.5px, #000 4px) 0 0 / 14px 100% repeat-x; }
+  .slip header { display: flex; justify-content: space-between; gap: 12px; font-size: .8125rem; color: var(--muted); margin-bottom: 10px; }
+  .from { padding: 0 3px; margin-left: -3px; background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 55% / 0% 75%; }
+  .slip pre { margin: 0; font: 1rem/1.55 'Courier Prime', ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .slip img { display: block; max-width: 100%; max-height: 340px; border-radius: 2px; }
+  .doc { display: flex; align-items: center; gap: 12px; }
+  .doc em { flex: none; display: grid; place-items: center; width: 44px; height: 54px; border: 1.5px solid var(--line); border-radius: 3px 12px 3px 3px; font: 700 .6875rem 'Bricolage Grotesque', sans-serif; font-style: normal; color: var(--carbon); }
+  @media (prefers-color-scheme: dark) { .doc em { color: var(--ink); } }
+  .doc span { overflow-wrap: anywhere; }
+  .doc small { display: block; color: var(--muted); }
+  .slip footer { display: flex; gap: 4px; margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .slip footer > * { background: none; border: 0; padding: 6px 8px; margin-left: -8px; border-radius: 8px; color: var(--carbon); font-weight: 600; font-size: .875rem; text-decoration: none; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { .slip footer > * { color: var(--ink); } }
+  .slip footer > :hover { background: var(--paper); }
+  .slip footer .del { margin: 0 -8px 0 auto; color: var(--muted); font-weight: 400; }
+
+  /* a new arrival lands from the slot and gets a highlighter swipe on who sent it */
+  .slip.new { animation: land .45s cubic-bezier(.2, .9, .3, 1.2); }
+  .slip.new .from { animation: mark .6s .3s ease-out forwards; }
+  @keyframes land { from { transform: translateY(-18px) rotate(-.8deg); opacity: 0; } }
+  @keyframes mark { to { background-size: 100% 75%; } }
+  @media (prefers-reduced-motion: reduce) { .slip.new, .slip.new .from { animation: none; } .slip.new .from { background-size: 100% 75%; } }
+
+  .empty { margin: 0; padding: 40px 20px; border: 1.5px dashed var(--line); border-radius: 4px; color: var(--muted); text-align: center; }
+
+  dialog { width: min(440px, calc(100% - 32px)); border: 0; border-radius: 18px; padding: 24px; background: var(--sheet); color: var(--ink); }
+  dialog::backdrop { background: rgb(21 22 58 / .45); }
+  dialog h2 { margin: 0 0 14px; font-size: 1.375rem; letter-spacing: -.01em; }
+  dialog .close { position: absolute; top: 16px; right: 16px; }
+  .qr-row { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  #qr svg { display: block; border-radius: 8px; }
+  dialog ol { margin: 0; padding-left: 20px; flex: 1 1 200px; }
+  dialog li + li { margin-top: 6px; }
+  dialog p { margin: 18px 0 0; color: var(--muted); font-size: .9375rem; overflow-wrap: anywhere; }
+  dialog a { color: inherit; }
+</style>
+
+<div class=app>
+  <section class=side>
+    <div class=top>
+      <h1>Drop</h1>
+      <button class=ghost id=install hidden>Install app</button>
+      <button class=ghost id=add>Add a device</button>
+    </div>
+    <p class=lede>Send files, photos and text between your devices.</p>
+    <ul class=devices id=devices aria-label="Your devices"></ul>
+
+    <label class=tray id=tray>
+      <input id=pick type=file multiple hidden>
+      <b class=fine>Drop files here</b><b class=coarse>Send photos or files</b>
+      <span class=fine>or click to choose. Ctrl+V pastes from your clipboard.</span><span class=coarse>Tap to choose</span>
+    </label>
+    <p class=where id=where></p>
+    <button class="solid paste" id=paste hidden>Paste clipboard</button>
+
+    <form class=row id=noteform>
+      <textarea class=note id=txt rows=1 enterkeyhint=send placeholder="Type a note and press Enter" aria-label=Note></textarea>
+      <button class=solid>Send</button>
+    </form>
+    <div class=status id=status role=status></div>
+  </section>
+
+  <main class=feed id=feed aria-label="Sent and received">
+    <p class=empty id=empty hidden>Nothing here yet. Anything you send shows up on all your devices.</p>
+  </main>
+</div>
+
+<dialog id=adder aria-labelledby=adder-title>
+  <form method=dialog class=close><button class=ghost>Close</button></form>
+  <h2 id=adder-title>Add a device</h2>
+  <div class=qr-row>
+    <div id=qr></div>
+    <ol>
+      <li>On your iPhone, install Tailscale from the App Store and sign in with the same account.</li>
+      <li>Scan this code with the Camera app.</li>
+      <li>In Safari, tap Share, then Add to Home Screen.</li>
+    </ol>
+  </div>
+  <p>On a computer with Tailscale, open <a id=url target=_blank></a> and click Install app.</p>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const h = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const svg = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = d; return s; };
+const PHONE = '<rect x="4" y="1.5" width="8" height="13" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 12.2h2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>';
+const COMPUTER = '<rect x="1.5" y="2.5" width="13" height="8.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 13.8h6M8 11v2.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>';
+
+const fmt = n => n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+const when = t => {
+  const d = new Date(t), today = d.toDateString() === new Date().toDateString();
+  return d.toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+};
+const status = (text, pct) => {
+  $('#status').replaceChildren(text, pct === undefined ? '' : h('i', { style: `--p:${pct}%` }));
+};
+addEventListener('unhandledrejection', e => status(e.reason?.message || 'Something went wrong. Try again.'));
+
+// ---- who's here
+let you = '', link = '';
+async function loadInfo() {
+  const i = await (await fetch('/info', { signal: AbortSignal.timeout(15e3) })).json();
+  if (you !== i.you) { you = i.you; slips.clear(); if (loaded) refresh(); } // re-label "From this device"
+  link = i.url;
+  $('#devices').replaceChildren(...i.devices.map(d => h('li', { className: d.online ? 'on' : 'off', title: d.online ? 'Online' : 'Offline' },
+    svg(/ios|android/i.test(d.os) ? PHONE : COMPUTER), d.name, d.name === you ? h('small', { textContent: 'this device' }) : '')));
+  $('#where').textContent = `Saved on ${i.hub}, in Downloads\\Drop`;
+  $('#url').textContent = $('#url').href = link;
+  drawQR();
+}
+const drawQR = () => {
+  if (!link || !window.qrcode) return;
+  const q = qrcode(0, 'M'); q.addData(link); q.make();
+  $('#qr').innerHTML = q.createSvgTag(4, 8);
+};
+loadInfo();
+setInterval(loadInfo, 30e3);
+
+// ---- sending
+async function sendText(text) {
+  if (!text.trim()) return;
+  const r = await fetch('/text', { method: 'POST', body: text });
+  if (!r.ok) throw new Error("Couldn't send your note. Try again.");
+  refresh();
+}
+
+const upload = f => new Promise((ok, no) => { // XHR, not fetch: only XHR reports upload progress
+  const x = new XMLHttpRequest();
+  x.open('PUT', '/file?name=' + encodeURIComponent(f.name || 'pasted.png'));
+  x.setRequestHeader('Content-Type', f.type || 'application/octet-stream');
+  x.upload.onprogress = e => status(`Sending ${f.name}`, Math.round(e.loaded / e.total * 100));
+  x.onload = () => x.status < 300 ? ok() : no();
+  x.onerror = no;
+  x.send(f);
+});
+
+async function sendFiles(files) {
+  const failed = [];
+  for (const f of files) await upload(f).catch(() => failed.push(f.name));
+  refresh();
+  status(failed.length ? `Couldn't send ${failed.join(', ')}. Folders can't be sent; zip them first.` : '');
+}
+
+$('#pick').onchange = e => { const f = [...e.target.files]; e.target.value = ''; sendFiles(f); };
+const sendNote = () => sendText($('#txt').value).then(() => $('#txt').value = '');
+$('#noteform').onsubmit = e => { e.preventDefault(); sendNote(); };
+$('#txt').onkeydown = e => { // Enter sends, Shift+Enter makes a new line
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendNote(); }
+};
+
+$('#paste').hidden = !navigator.clipboard?.read;
+$('#paste').onclick = async () => {
+  let items;
+  try { items = await navigator.clipboard.read(); }
+  catch { return status('Drop needs permission to read your clipboard. Allow it, or press Ctrl+V.'); }
+  for (const it of items) {
+    const img = it.types.find(t => t.startsWith('image/'));
+    if (img) await sendFiles([new File([await it.getType(img)], 'clipboard.' + img.split('/')[1], { type: img })]);
+    else if (it.types.includes('text/plain')) await sendText(await (await it.getType('text/plain')).text());
+  }
+  if (!items.length) status('Your clipboard is empty.');
+};
+
+addEventListener('paste', e => { // files anywhere; text sends straight away unless you're typing a note
+  const files = [...e.clipboardData.files];
+  if (files.length) { e.preventDefault(); sendFiles(files); }
+  else if (document.activeElement !== $('#txt')) sendText(e.clipboardData.getData('text'));
+});
+
+let depth = 0; // dragenter/leave fire for every child element, so count them
+addEventListener('dragenter', e => { e.preventDefault(); depth++; document.body.classList.add('dragging'); });
+addEventListener('dragleave', () => { if (!--depth) document.body.classList.remove('dragging'); });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => {
+  e.preventDefault(); depth = 0; document.body.classList.remove('dragging');
+  const files = [...e.dataTransfer.files], text = e.dataTransfer.getData('text/plain');
+  if (files.length) sendFiles(files);
+  else if (!text.startsWith(location.origin)) sendText(text); // ignore our own slips dropped back in
+});
+
+// ---- the feed
+async function copy(text, btn) {
+  await navigator.clipboard.writeText(text);
+  btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy', 1400);
+}
+
+// The iPhone/iPad home-screen app has no back button, so opening a download strands you on its preview.
+// There, Save hands the file to the share sheet instead (Save to Files, Save Image, AirDrop).
+const homeScreenIOS = navigator.standalone && navigator.maxTouchPoints > 0 && !!navigator.canShare;
+let ready; // the last file fetched, kept in case iOS let the tap expire while it downloaded
+async function share(i, url) {
+  if (ready?.id !== i.id) {
+    status(`Getting ${i.name}`);
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`Couldn't get ${i.name}. Try again.`);
+    ready = { id: i.id, file: new File([await r.blob()], i.name, { type: i.type || 'application/octet-stream' }) };
+  }
+  try { await navigator.share({ files: [ready.file] }); status(''); ready = null; }
+  catch (e) {
+    if (e.name === 'NotAllowedError') status(`${i.name} is ready. Tap Save again.`);
+    else if (e.name === 'AbortError') status(''); // closed the share sheet
+    else throw e;
+  }
+}
+
+// Chrome and Edge can't show iPhone/iPad HEIC photos, so when one fails to load they fetch a decoder (3 MB, once)
+// and turn it into a JPEG here. One at a time, so a feed full of them doesn't lock up the page.
+let heicLib, heicQueue = Promise.resolve();
+const heicPreview = (img, url) => {
+  img.onerror = null;
+  heicQueue = heicQueue.then(async () => {
+    heicLib ??= new Promise((ok, no) => document.head.append(h('script', {
+      src: 'https://cdn.jsdelivr.net/npm/heic-to@1.6.6/dist/iife/heic-to.js', onload: ok, onerror: no,
+      integrity: 'sha384-ZUCbebcZz1ccUd6VJI4E3dszgWBQOaMQYQ2Tfh7zp+LY0Wf15c9USciIQPWwXRSC', crossOrigin: 'anonymous' })));
+    await heicLib;
+    img.src = URL.createObjectURL(await HeicTo({ blob: await (await fetch(url)).blob(), type: 'image/jpeg', quality: .85 }));
+  }).catch(() => { heicLib = null; }); // leaves the file name showing; the next one tries again
+};
+
+function slip(i, isNew) {
+  const url = '/f/' + i.id, isText = i.text !== undefined, isImage = /^image\/(?!svg)/.test(i.type);
+  const from = i.from ? (i.from === you ? 'From this device' : 'From ' + i.from) : '';
+  const body = isText ? h('pre', { textContent: i.text })
+    : isImage ? h('img', { src: url, alt: i.name, loading: 'lazy', onerror: /^image\/hei[cf]/.test(i.type) ? e => heicPreview(e.target, url) : null })
+    : h('div', { className: 'doc' }, h('em', { textContent: (i.name.split('.').pop() || 'file').slice(0, 4).toUpperCase() }),
+        h('span', {}, i.name, h('small', { textContent: fmt(i.size) })));
+  const action = isText ? h('button', { textContent: 'Copy', onclick: e => copy(i.text, e.target) })
+    : h('a', { href: url, download: i.name, textContent: 'Save', draggable: true, // Chrome/Edge: drag out to the desktop
+        onclick: e => { if (homeScreenIOS) { e.preventDefault(); share(i, url); } },
+        ondragstart: e => e.dataTransfer.setData('DownloadURL', `${i.type || 'application/octet-stream'}:${i.name}:${location.origin}${url}`) });
+  return h('article', { className: isNew ? 'slip new' : 'slip' },
+    h('header', {}, h('span', { className: 'from', textContent: from }), h('time', { textContent: when(i.t) })),
+    body,
+    h('footer', {}, action, h('button', { className: 'del', textContent: 'Delete', onclick: async () => { await fetch('/i/' + i.id, { method: 'DELETE' }); refresh(); } })));
+}
+
+// The live connection (SSE) pushes changes from other devices. Safari can leave it dead without telling the page,
+// so your own actions also re-fetch the list directly, and a heartbeat replaces a connection that goes quiet.
+// Slips already on screen are kept, not rebuilt: rebuilding re-requested every photo on each update, and those
+// downloads filled the browser's few connections to Drop, freezing the page (and showing white when reopened).
+const seen = new Set(), slips = new Map();
+let events, loaded = false, heard = Date.now();
+function show(items) {
+  items = [...items].reverse();
+  const els = items.map(i => slips.get(i.id) || slip(i, loaded && !seen.has(i.id)));
+  slips.clear();
+  items.forEach((i, k) => { slips.set(i.id, els[k]); seen.add(i.id); });
+  $('#feed').replaceChildren($('#empty'), ...els);
+  $('#empty').hidden = items.length > 0;
+  loaded = true;
+}
+const refresh = async () => show(await (await fetch('/items', { signal: AbortSignal.timeout(15e3) })).json());
+const listen = () => {
+  events?.close();
+  heard = Date.now();
+  events = new EventSource('/events');
+  events.onmessage = e => { heard = Date.now(); show(JSON.parse(e.data)); };
+  events.addEventListener('ping', () => heard = Date.now());
+};
+listen();
+setInterval(() => { if (Date.now() - heard > 40e3) listen(); }, 10e3);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { listen(); refresh(); loadInfo(); } });
+
+// ---- install + add a device
+let installPrompt;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; $('#install').hidden = false; });
+addEventListener('appinstalled', () => $('#install').hidden = true);
+$('#install').onclick = () => installPrompt?.prompt();
+$('#add').onclick = () => $('#adder').showModal();
+</script>
